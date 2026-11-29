@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { AmbientBackdrop } from "~/components/ambient-backdrop";
+import { useSession } from "~/features/auth";
+import { useHotkey } from "~/hooks/use-hotkey";
+import { useChat } from "../hooks/use-chat";
+import { Composer } from "./composer";
+import { EmptyState } from "./empty-state";
+import { ChatHeader } from "./header";
+import { MessageList } from "./messages";
+import { Sidebar } from "./sidebar";
+
+/** Bố cục toàn trang chat: nối state từ useChat vào các component trình bày. */
+export function ChatPage() {
+  const chat = useChat();
+  const session = useSession();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useHotkey("mod+k", chat.newChat);
+
+  const closeSidebarAfter =
+    <A extends unknown[]>(fn: (...args: A) => void) =>
+    (...args: A) => {
+      fn(...args);
+      setSidebarOpen(false);
+    };
+
+  return (
+    <div className="relative isolate flex h-[100dvh] overflow-hidden">
+      <AmbientBackdrop intensity="subtle" />
+      <Sidebar
+        conversations={chat.conversations}
+        activeId={chat.activeId}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onNew={closeSidebarAfter(chat.newChat)}
+        onSelect={closeSidebarAfter(chat.selectChat)}
+        onDelete={chat.deleteChat}
+        user={session.user}
+        onLogout={session.logout}
+      />
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        <ChatHeader
+          model={chat.model}
+          onModelChange={chat.setModel}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onNewChat={chat.newChat}
+        />
+
+        {!chat.hydrated ? (
+          <div className="flex-1" />
+        ) : chat.messages.length === 0 ? (
+          <EmptyState onPick={chat.send} />
+        ) : (
+          <MessageList messages={chat.messages} onRegenerate={chat.regenerate} />
+        )}
+
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 2xl:max-w-4xl">
+          <Composer
+            onSend={chat.send}
+            onStop={chat.stop}
+            isStreaming={chat.isStreaming}
+            focusKey={chat.activeId}
+          />
+          <p className="mt-2 text-center text-xs text-zinc-600 short:hidden dark:text-zinc-400">
+            Đây là bản mock. Câu trả lời chưa đến từ model thật.
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+}

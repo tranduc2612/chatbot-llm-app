@@ -1,13 +1,10 @@
+import { ChatPage } from "~/features/chat";
 import type { Route } from "./+types/home";
-import { Welcome } from "../welcome/welcome";
 
 export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "New React Router App" },
-    { name: "description", content: "Welcome to React Router!" },
-  ];
+  return [{ title: "Lumen Chat" }, { name: "description", content: "Giao diện chatbot LLM" }];
 }
 
 export default function Home() {
-  return <Welcome />;
+  return <ChatPage />;
 }

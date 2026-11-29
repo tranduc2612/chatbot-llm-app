@@ -1,0 +1,89 @@
+import { useEffect } from "react";
+import { X } from "@phosphor-icons/react";
+import { Brand } from "~/components/brand";
+import { IconButton } from "~/components/ui";
+import type { User } from "~/features/auth";
+import { cn } from "~/lib/cn";
+import type { Conversation } from "../../types";
+import { ConversationList } from "./conversation-list";
+import { NewChatButton } from "./new-chat-button";
+import { UserCard } from "./user-card";
+
+interface SidebarProps {
+  conversations: Conversation[];
+  activeId: string | null;
+  /** Chỉ có tác dụng dưới lg (1024px); từ lg trở lên sidebar luôn hiện. */
+  open: boolean;
+  onClose: () => void;
+  onNew: () => void;
+  onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
+  user: User | null;
+  onLogout: () => void;
+}
+
+/** Panel kính nổi bên trái; trên mobile là ngăn kéo trượt ra. */
+export function Sidebar({
+  conversations,
+  activeId,
+  open,
+  onClose,
+  onNew,
+  onSelect,
+  onDelete,
+  user,
+  onLogout,
+}: SidebarProps) {
+  // Nhấn Escape để đóng ngăn kéo
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  return (
+    <>
+      <div
+        aria-hidden
+        onClick={onClose}
+        className={cn(
+          "fixed inset-0 z-30 bg-zinc-950/30 backdrop-blur-sm transition-opacity lg:hidden",
+          open ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      />
+      <aside
+        className={cn(
+          "glass fixed inset-y-2 left-2 z-40 flex w-[min(18rem,calc(100vw-3rem))] flex-col rounded-3xl",
+          "transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "lg:static lg:my-2 lg:ml-2 lg:w-72 lg:translate-x-0 xl:w-80",
+          open ? "translate-x-0" : "-translate-x-[calc(100%+1rem)]",
+        )}
+      >
+        <div className="flex h-16 shrink-0 items-center justify-between px-5 short:h-14">
+          <Brand />
+          <IconButton label="Đóng sidebar" size="sm" onClick={onClose} className="lg:hidden">
+            <X size={18} />
+          </IconButton>
+        </div>
+
+        <div className="px-3">
+          <NewChatButton onClick={onNew} />
+        </div>
+
+        <nav aria-label="Lịch sử hội thoại" className="scroll-thin mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-4 short:mt-3">
+          <ConversationList
+            conversations={conversations}
+            activeId={activeId}
+            onSelect={onSelect}
+            onDelete={onDelete}
+          />
+        </nav>
+
+        <div className="shrink-0 border-t border-zinc-900/5 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/5">
+          <UserCard user={user} onLogout={onLogout} />
+        </div>
+      </aside>
+    </>
+  );
+}
