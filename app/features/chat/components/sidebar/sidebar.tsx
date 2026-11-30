@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { X } from "@phosphor-icons/react";
 import { Brand } from "~/components/brand";
 import { IconButton } from "~/components/ui";
@@ -14,6 +14,8 @@ interface SidebarProps {
   activeId: string | null;
   /** Chỉ có tác dụng dưới lg (1024px); từ lg trở lên sidebar luôn hiện. */
   open: boolean;
+  /** Dưới lg: sidebar là ngăn kéo (modal); đóng thì ẩn khỏi Tab và trình đọc màn hình. */
+  isDrawer: boolean;
   onClose: () => void;
   onNew: () => void;
   onSelect: (id: string) => void;
@@ -27,6 +29,7 @@ export function Sidebar({
   conversations,
   activeId,
   open,
+  isDrawer,
   onClose,
   onNew,
   onSelect,
@@ -34,6 +37,19 @@ export function Sidebar({
   user,
   onLogout,
 }: SidebarProps) {
+  const asideRef = useRef<HTMLElement>(null);
+  const drawerOpen = isDrawer && open;
+
+  // Mở ngăn kéo → focus vào nút đóng; đóng → trả focus về chỗ cũ (vd. nút "Mở sidebar").
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    asideRef.current?.querySelector<HTMLElement>("button")?.focus();
+    return () => {
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [drawerOpen]);
+
   // Nhấn Escape để đóng ngăn kéo
   useEffect(() => {
     if (!open) return;
@@ -53,6 +69,12 @@ export function Sidebar({
         )}
       />
       <aside
+        ref={asideRef}
+        // Ngăn kéo đang đóng (trượt ra ngoài màn hình) → không Tab tới được
+        inert={isDrawer && !open}
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen || undefined}
+        aria-label={drawerOpen ? "Sidebar" : undefined}
         className={cn(
           "glass fixed inset-y-2 left-2 z-40 flex w-[min(18rem,calc(100vw-3rem))] flex-col rounded-3xl",
           "transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AmbientBackdrop } from "~/components/ambient-backdrop";
 import { useSession } from "~/features/auth";
 import { useHotkey } from "~/hooks/use-hotkey";
+import { useMediaQuery } from "~/hooks/use-media-query";
 import { useChat } from "../hooks/use-chat";
 import { Composer } from "./composer";
 import { EmptyState } from "./empty-state";
@@ -15,6 +16,9 @@ export function ChatPage() {
   // Lịch sử hội thoại lưu riêng cho từng tài khoản
   const chat = useChat(session.ready ? (session.user?.id ?? null) : null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Dưới lg (1024px) sidebar là ngăn kéo phủ lên nội dung; từ lg trở lên luôn hiện bên cạnh.
+  const isDrawer = !useMediaQuery("(min-width: 1024px)");
+  const drawerOpen = isDrawer && sidebarOpen;
 
   useHotkey("mod+k", chat.newChat);
 
@@ -32,6 +36,7 @@ export function ChatPage() {
         conversations={chat.conversations}
         activeId={chat.activeId}
         open={sidebarOpen}
+        isDrawer={isDrawer}
         onClose={() => setSidebarOpen(false)}
         onNew={closeSidebarAfter(chat.newChat)}
         onSelect={closeSidebarAfter(chat.selectChat)}
@@ -40,7 +45,8 @@ export function ChatPage() {
         onLogout={session.logout}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      {/* Ngăn kéo đang mở → nội dung phía sau không Tab tới / không đọc được (như modal). */}
+      <main inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
         <ChatHeader
           model={chat.model}
           onModelChange={chat.setModel}
