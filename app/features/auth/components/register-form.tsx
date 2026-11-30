@@ -14,7 +14,7 @@ export function RegisterForm({ actionData }: { actionData?: AuthActionData<Regis
 
   return (
     <>
-      <AuthHeading title="Bắt đầu với Lumen" description="Lưu lịch sử hội thoại và dùng trên mọi thiết bị." />
+      <AuthHeading title="Bắt đầu với Lumen" description="Tạo tài khoản để hỏi đáp và lưu lịch sử hội thoại của bạn." />
 
       <Form method="post" noValidate className="grid gap-4 sm:gap-5">
         <FormAlert message={actionData?.formError} />

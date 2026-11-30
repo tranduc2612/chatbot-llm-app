@@ -3,8 +3,8 @@ import { motion, useReducedMotion } from "motion/react";
 import { fadeUp } from "~/lib/motion";
 
 const HIGHLIGHTS = [
-  { icon: Lightning, title: "Trả lời theo thời gian thực", text: "Câu trả lời hiện ra ngay khi model đang viết." },
-  { icon: ClockCounterClockwise, title: "Không mất lịch sử", text: "Hội thoại được lưu lại theo tài khoản." },
+  { icon: Lightning, title: "Trả lời rõ ràng", text: "Câu trả lời trình bày bằng Markdown, chép code chỉ một chạm." },
+  { icon: ClockCounterClockwise, title: "Lưu lịch sử hội thoại", text: "Lưu trên trình duyệt này, riêng cho từng tài khoản." },
   { icon: ChatsCircle, title: "Chọn model cho từng câu hỏi", text: "Nhanh cho câu ngắn, sâu cho bài toán khó." },
 ];
 
