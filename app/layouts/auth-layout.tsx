@@ -1,9 +1,17 @@
 import { motion, useReducedMotion } from "motion/react";
-import { Outlet, useLocation } from "react-router";
+import { useEffect } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import { AmbientBackdrop } from "~/components/ambient-backdrop";
 import { Brand } from "~/components/brand";
 import { PageLoader } from "~/components/page-loader";
-import { AuthShowcase, AuthTabs, requireGuest } from "~/features/auth";
+import {
+  AuthShowcase,
+  AuthTabs,
+  hasStoredSession,
+  REDIRECT_PARAM,
+  requireGuest,
+  safeRedirect,
+} from "~/features/auth";
 import { fadeUp, springs } from "~/lib/motion";
 import type { Route } from "./+types/auth-layout";
 
@@ -23,8 +31,20 @@ export function HydrateFallback() {
  * thẻ kính mờ chứa form bên phải. Dưới lg chỉ còn thẻ form.
  */
 export default function AuthLayout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const reduceMotion = useReducedMotion();
+
+  // clientLoader chỉ kiểm tra lúc vào trang. Nếu tab khác đăng nhập trong lúc trang này đang mở
+  // (sự kiện `storage` chỉ bắn sang các tab khác) thì cũng chuyển về trang đích ngay.
+  useEffect(() => {
+    const onStorage = () => {
+      if (!hasStoredSession()) return;
+      navigate(safeRedirect(new URLSearchParams(search).get(REDIRECT_PARAM)), { replace: true });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [navigate, search]);
 
   return (
     <div className="relative isolate min-h-[100dvh] overflow-hidden bg-zinc-50 dark:bg-zinc-950">
