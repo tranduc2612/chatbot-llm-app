@@ -5,7 +5,8 @@
 export { ChatPage } from "./components/chat-page";
 export { useChat, type ChatController } from "./hooks/use-chat";
 export { useChatStore } from "./stores/chat-store";
-export { chatService, type ChatService, type StreamReplyParams } from "./services/chat-service";
+export { chatService, type ChatService, type SavedTurn, type StreamReplyParams } from "./services/chat-service";
+export { conversationService } from "./services/conversation-service";
 export { useModels } from "./hooks/use-models";
 export {
   askMutationOptions,
@@ -19,5 +20,17 @@ export {
   type ModelInfo,
   type SourceChunk,
 } from "./services/chat-api";
-export { DEFAULT_MODEL_ID, CHAT_ENDPOINTS } from "./constants";
-export type { Conversation, Message, MessageStatus, ModelOption, Role } from "./types";
+export {
+  conversationKeys,
+  deleteConversation,
+  getConversationMessages,
+  getConversations,
+  patchConversation,
+  type ConversationInfo,
+  type ConversationListResponse,
+  type ConversationUpdate,
+  type MessageInfo,
+  type MessageListResponse,
+} from "./services/conversations-api";
+export { DEFAULT_MODEL_ID, CHAT_ENDPOINTS, CONVERSATION_ENDPOINTS } from "./constants";
+export type { Conversation, LoadStatus, Message, MessageStatus, ModelOption, Role } from "./types";

@@ -5,7 +5,7 @@ import { Brand } from "~/components/brand";
 import { IconButton } from "~/components/ui";
 import { ADMIN_ROUTES, isAdmin, type User } from "~/features/auth";
 import { cn } from "~/lib/cn";
-import type { Conversation } from "../../types";
+import type { Conversation, LoadStatus } from "../../types";
 import { ConversationList } from "./conversation-list";
 import { NewChatButton } from "./new-chat-button";
 import { UserCard } from "./user-card";
@@ -21,6 +21,12 @@ interface SidebarProps {
   onNew: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  /** Trạng thái tải danh sách hội thoại từ server. */
+  listStatus: LoadStatus;
+  listError: string | null;
+  hasMore: boolean;
+  onRetry: () => void;
+  onLoadMore: () => void;
   user: User | null;
   onLogout: () => void;
 }
@@ -35,6 +41,11 @@ export function Sidebar({
   onNew,
   onSelect,
   onDelete,
+  listStatus,
+  listError,
+  hasMore,
+  onRetry,
+  onLoadMore,
   user,
   onLogout,
 }: SidebarProps) {
@@ -98,8 +109,13 @@ export function Sidebar({
           <ConversationList
             conversations={conversations}
             activeId={activeId}
+            status={listStatus}
+            error={listError}
+            hasMore={hasMore}
             onSelect={onSelect}
             onDelete={onDelete}
+            onRetry={onRetry}
+            onLoadMore={onLoadMore}
           />
         </nav>
 

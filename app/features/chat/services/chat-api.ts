@@ -7,8 +7,10 @@ export type { ModelInfo } from "../utils/model";
 
 export interface AskRequest {
   question: string;
-  /** Id trong `GET /rag/models`. Bỏ trống → model mặc định của backend. */
+  /** Id trong `GET /rag/models`. Bỏ trống → model đang chọn của hội thoại → model mặc định. */
   model?: string;
+  /** Hội thoại để hỏi tiếp (server tự lấy lịch sử làm ngữ cảnh). Bỏ trống → tạo hội thoại mới. */
+  conversation_id?: string;
 }
 
 export interface SourceChunk {
@@ -27,19 +29,22 @@ export interface AskResponse {
   /** Model thực sự đã dùng. */
   model: string;
   timestamp: string;
+  conversation_id: string;
+  user_message_id: number;
+  /** Id tin trả lời của AI. */
+  message_id: number;
 }
 
 export interface AskVariables extends AskRequest {
   signal?: AbortSignal;
 }
 
-/** POST /rag/ask */
-export function postAsk({ question, model, signal }: AskVariables) {
-  return apiRequest<AskResponse>(CHAT_ENDPOINTS.ask, {
-    method: "POST",
-    body: (model ? { question, model } : { question }) satisfies AskRequest,
-    signal,
-  });
+/** POST /rag/ask. Server lưu cả lượt hỏi đáp, kể cả khi LLM lỗi (502, `detail.conversation_id`). */
+export function postAsk({ question, model, conversation_id, signal }: AskVariables) {
+  const body: AskRequest = { question };
+  if (model) body.model = model;
+  if (conversation_id) body.conversation_id = conversation_id;
+  return apiRequest<AskResponse>(CHAT_ENDPOINTS.ask, { method: "POST", body, signal });
 }
 
 /** GET /rag/models */

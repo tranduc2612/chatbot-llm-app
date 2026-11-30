@@ -1,245 +1,393 @@
 import { create } from "zustand";
-import { persist, type PersistStorage } from "zustand/middleware";
-import { isAbortError } from "~/lib/sleep";
-import { CONVERSATIONS_STORAGE_KEY, conversationsKey, DEFAULT_MODEL_ID } from "../constants";
-import { chatService } from "../services/chat-service";
-import type { Conversation, Message } from "../types";
-import {
-  createConversation,
-  createMessage,
-  isInFlight,
-  normalizeStoredConversations,
-  titleFromText,
-} from "../utils/conversation";
+import { abortable, isAbortError } from "~/lib/sleep";
+import { DEFAULT_MODEL_ID } from "../constants";
+import { chatService, type SavedTurn } from "../services/chat-service";
+import { conversationService } from "../services/conversation-service";
+import type { Conversation, LoadStatus, Message } from "../types";
+import { byUpdatedAtDesc, createConversation, createMessage, isInFlight, titleFromText } from "../utils/conversation";
 
 interface ChatState {
   conversations: Conversation[];
   activeId: string | null;
   /** Model chọn cho hội thoại mới (chưa được tạo). */
   draftModel: string;
-  /** Đã đọc xong lịch sử của user hiện tại từ localStorage. */
+  /** Đã tải xong (hoặc tải lỗi) trang đầu danh sách hội thoại của user hiện tại. */
   hydrated: boolean;
   /** User đang sở hữu lịch sử trong store (null: chưa đăng nhập / đã đăng xuất). */
   userId: string | null;
+  /** Tải danh sách hội thoại (trang đầu hoặc trang tiếp). */
+  listStatus: LoadStatus;
+  listError: string | null;
+  /** Server còn hội thoại chưa tải. */
+  hasMoreConversations: boolean;
+  /** Lỗi đồng bộ không gắn với ô nào (xóa hội thoại, tải tin cũ hỏng...). */
+  notice: string | null;
 
   send: (text: string) => void;
+  /** Dừng câu trả lời của hội thoại đang mở. */
   stop: () => void;
   regenerate: () => void;
   newChat: () => void;
   selectChat: (id: string) => void;
   deleteChat: (id: string) => void;
   setModel: (id: string) => void;
-  /** Đổi chủ lịch sử: dừng stream, xóa state đang hiển thị, đọc lịch sử của `userId`. */
+  /** Đổi chủ lịch sử: dừng mọi câu trả lời, xóa state đang hiển thị, tải lịch sử của `userId` từ server. */
   switchUser: (userId: string | null) => void;
+  /** Tải lại trang đầu danh sách hội thoại (lần đầu / thử lại khi lỗi). */
+  loadConversations: () => Promise<void>;
+  loadMoreConversations: () => Promise<void>;
+  /** Tải trang tin nhắn mới nhất của hội thoại (bỏ qua nếu đã tải hoặc đang tải). */
+  loadMessages: (id: string) => Promise<void>;
+  loadOlderMessages: (id: string) => Promise<void>;
+  dismissNotice: () => void;
+  /** Dừng mọi câu trả lời đang chờ (rời trang chat, đổi tài khoản). */
+  stopAll: () => void;
 }
-
-type PersistedState = Pick<ChatState, "conversations">;
 
 /*
-  Lưu theo từng user: storage bỏ qua `name` của persist, dùng `storageKey` hiện tại.
-  storageKey = null (chưa đăng nhập, hoặc đang đổi user) → không đọc, không ghi,
-  để state rỗng lúc chuyển không ghi đè lên lịch sử của ai.
-  Định dạng giữ như cũ: mảng Conversation[] thô.
+  Không phải state hiển thị nên để ngoài store:
+  - controllers: AbortController của câu trả lời đang chờ, theo id hội thoại (đổi hội thoại không dừng câu trả lời,
+    nó vẫn về đúng hội thoại của nó).
+  - creating: hội thoại mới mà server đang tạo (request đầu tiên chưa xong, kể cả khi đã bấm dừng).
+    Câu hỏi tiếp theo phải chờ để biết `serverId`, nếu không server sẽ tạo thêm một hội thoại khác.
+  - epoch: tăng mỗi lần đổi user; kết quả async của user cũ bị bỏ qua.
 */
-let storageKey: string | null = null;
+const controllers = new Map<string, AbortController>();
+const creating = new Map<string, Promise<void>>();
+let epoch = 0;
 
-/** Dữ liệu cũ (key chung, trước khi tách theo user) → chuyển cho user đầu tiên chưa có lịch sử. */
-function claimLegacyConversations(key: string) {
-  const legacy = localStorage.getItem(CONVERSATIONS_STORAGE_KEY);
-  if (legacy === null) return;
-  if (localStorage.getItem(key) === null) localStorage.setItem(key, legacy);
-  localStorage.removeItem(CONVERSATIONS_STORAGE_KEY);
-}
-
-const conversationsStorage: PersistStorage<PersistedState> = {
-  getItem: () => {
-    if (!storageKey) return null;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw === null) return null;
-      return { state: { conversations: normalizeStoredConversations(JSON.parse(raw)) }, version: 0 };
-    } catch {
-      return null; // dữ liệu hỏng: giữ giá trị mặc định
-    }
-  },
-  setItem: (_key, value) => {
-    if (storageKey) localStorage.setItem(storageKey, JSON.stringify(value.state.conversations));
-  },
-  removeItem: () => {
-    if (storageKey) localStorage.removeItem(storageKey);
-  },
-};
-
-/** AbortController của lượt stream hiện tại. Không phải state hiển thị nên để ngoài store. */
-let abortController: AbortController | null = null;
+const errorMessage = (err: unknown, fallback = "Đã có lỗi xảy ra.") =>
+  err instanceof Error && err.message ? err.message : fallback;
 
 export const selectActive = (s: ChatState) =>
   s.conversations.find((c) => c.id === s.activeId) ?? null;
 
 export const selectIsStreaming = (s: ChatState) => !!selectActive(s)?.messages.some(isInFlight);
 
-export const useChatStore = create<ChatState>()(
-  persist(
-    (set, get) => {
-      const update = (id: string, fn: (c: Conversation) => Conversation) =>
-        set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? fn(c) : c)) }));
+export const useChatStore = create<ChatState>()((set, get) => {
+  const find = (id: string) => get().conversations.find((c) => c.id === id);
 
-      const updateMessage = (conversationId: string, messageId: string, fn: (m: Message) => Message) =>
-        update(conversationId, (c) => ({
-          ...c,
-          updatedAt: Date.now(),
-          messages: c.messages.map((m) => (m.id === messageId ? fn(m) : m)),
+  const update = (id: string, fn: (c: Conversation) => Conversation) =>
+    set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? fn(c) : c)) }));
+
+  const updateMessage = (conversationId: string, messageId: string, fn: (m: Message) => Message) =>
+    update(conversationId, (c) => ({
+      ...c,
+      updatedAt: Date.now(),
+      messages: c.messages.map((m) => (m.id === messageId ? fn(m) : m)),
+    }));
+
+  /** Server đã lưu lượt hỏi đáp: gắn id server cho hội thoại mới tạo ở client. */
+  const markSaved = (localId: string, saved: SavedTurn, runEpoch: number) => {
+    if (runEpoch !== epoch) return;
+    const conversation = find(localId);
+    if (!conversation) {
+      // Người dùng xóa hội thoại trong lúc server đang tạo → xóa luôn bản trên server
+      void conversationService.remove(saved.conversationId).catch(() => {});
+      return;
+    }
+    if (!conversation.serverId) update(localId, (c) => ({ ...c, serverId: saved.conversationId }));
+  };
+
+  const runAssistant = async (conversationId: string, history: Message[]) => {
+    const question = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
+    const reply = createMessage("assistant", "", "pending");
+    update(conversationId, (c) => ({ ...c, messages: [...history, reply] }));
+
+    const controller = new AbortController();
+    controllers.get(conversationId)?.abort();
+    controllers.set(conversationId, controller);
+    const patch = (fn: (m: Message) => Message) => updateMessage(conversationId, reply.id, fn);
+    const runEpoch = epoch;
+
+    /*
+      Gom token: token mới vào `buffer`, mỗi khung hình (requestAnimationFrame) mới set() một lần.
+      Giảm số lần render và parse markdown khi token về dồn dập (khi backend hỗ trợ stream).
+    */
+    let buffer = "";
+    let frame: number | null = null;
+
+    /** Lấy hết phần đang gom và hủy khung hình đã hẹn. */
+    const takeBuffer = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      const chunk = buffer;
+      buffer = "";
+      return chunk;
+    };
+
+    const flush = () => {
+      const chunk = takeBuffer();
+      if (chunk) patch((m) => ({ ...m, status: "streaming", content: m.content + chunk }));
+    };
+
+    /** Kết thúc lượt: ghép nốt phần còn trong buffer cùng lúc với đổi trạng thái (một lần set). */
+    const finish = (fields: Pick<Message, "status"> & Partial<Pick<Message, "error">>) => {
+      const chunk = takeBuffer();
+      patch((m) => ({ ...m, ...fields, content: m.content + chunk }));
+    };
+
+    try {
+      // Lượt trước của hội thoại mới (đã bấm dừng) có thể đang được server tạo → chờ để hỏi tiếp đúng hội thoại
+      const pending = creating.get(conversationId);
+      if (pending) await abortable(pending, controller.signal);
+
+      const conversation = find(conversationId);
+      if (!conversation) return; // đã bị xóa
+
+      let settleCreate: (() => void) | null = null;
+      if (!conversation.serverId) {
+        creating.set(conversationId, new Promise<void>((resolve) => (settleCreate = resolve)));
+      }
+
+      const stream = chatService.streamReply({
+        question,
+        conversationId: conversation.serverId,
+        model: conversation.model,
+        signal: controller.signal,
+        onSettled: (saved) => {
+          if (saved) markSaved(conversationId, saved, runEpoch);
+          if (settleCreate) {
+            creating.delete(conversationId);
+            settleCreate();
+          }
+        },
+      });
+      for await (const token of stream) {
+        buffer += token;
+        frame ??= requestAnimationFrame(flush);
+      }
+      finish({ status: "done" });
+    } catch (err) {
+      if (isAbortError(err)) finish({ status: "stopped" });
+      else finish({ status: "error", error: errorMessage(err) });
+    } finally {
+      if (controllers.get(conversationId) === controller) controllers.delete(conversationId);
+    }
+  };
+
+  return {
+    conversations: [],
+    activeId: null,
+    draftModel: DEFAULT_MODEL_ID,
+    hydrated: false,
+    userId: null,
+    listStatus: "idle",
+    listError: null,
+    hasMoreConversations: false,
+    notice: null,
+
+    send: (text) => {
+      const content = text.trim();
+      const state = get();
+      if (!content || selectIsStreaming(state)) return;
+
+      const active = selectActive(state);
+      // Chưa tải xong tin nhắn cũ → chưa cho gửi (tránh lẫn thứ tự)
+      if (active && active.messagesStatus !== "ready") return;
+      const conversation = active ?? createConversation(state.draftModel);
+      if (!active) {
+        set((s) => ({ conversations: [conversation, ...s.conversations], activeId: conversation.id }));
+      }
+
+      const history = [...conversation.messages, createMessage("user", content)];
+      const isFirst = conversation.messages.length === 0 && !conversation.serverId;
+
+      update(conversation.id, (c) => ({
+        ...c,
+        title: isFirst ? titleFromText(content) : c.title,
+        messages: history,
+        updatedAt: Date.now(),
+      }));
+      // Đưa hội thoại vừa cập nhật lên đầu danh sách
+      set((s) => ({ conversations: [...s.conversations].sort(byUpdatedAtDesc) }));
+      void runAssistant(conversation.id, history);
+    },
+
+    stop: () => {
+      const { activeId } = get();
+      if (activeId) controllers.get(activeId)?.abort();
+    },
+
+    stopAll: () => {
+      for (const controller of controllers.values()) controller.abort();
+      controllers.clear();
+    },
+
+    regenerate: () => {
+      const state = get();
+      const active = selectActive(state);
+      if (!active || selectIsStreaming(state)) return;
+      const lastUserIndex = active.messages.map((m) => m.role).lastIndexOf("user");
+      if (lastUserIndex < 0) return;
+      // Server không có "tạo lại": hỏi lại câu cuối, server lưu thêm một lượt mới
+      void runAssistant(active.id, active.messages.slice(0, lastUserIndex + 1));
+    },
+
+    newChat: () => set({ activeId: null }),
+
+    selectChat: (id) => {
+      set({ activeId: id });
+      void get().loadMessages(id);
+    },
+
+    deleteChat: (id) => {
+      const conversation = find(id);
+      if (!conversation) return;
+      controllers.get(id)?.abort();
+      set((s) => ({
+        conversations: s.conversations.filter((c) => c.id !== id),
+        activeId: s.activeId === id ? null : s.activeId,
+      }));
+      // Chưa có serverId: nếu server đang tạo, `markSaved` sẽ xóa sau khi biết id
+      if (!conversation.serverId) return;
+
+      const runEpoch = epoch;
+      conversationService.remove(conversation.serverId).catch((err: unknown) => {
+        if (runEpoch !== epoch) return;
+        // Xóa hỏng → hiện lại hội thoại
+        set((s) => ({
+          conversations: [...s.conversations, conversation].sort(byUpdatedAtDesc),
+          notice: `Không xóa được "${conversation.title}": ${errorMessage(err)}`,
         }));
+      });
+    },
 
-      const runAssistant = async (conversationId: string, history: Message[], modelId: string) => {
-        const reply = createMessage("assistant", "", "pending");
-        update(conversationId, (c) => ({ ...c, messages: [...history, reply] }));
+    setModel: (id) => {
+      const active = selectActive(get());
+      if (!active) {
+        set({ draftModel: id });
+        return;
+      }
+      update(active.id, (c) => ({ ...c, model: id }));
+      // Lưu lựa chọn lên server. Lỗi thì bỏ qua: câu hỏi kế tiếp vẫn gửi kèm model này.
+      if (active.serverId && id) {
+        conversationService.update(active.serverId, { model: id }).catch(() => {});
+      }
+    },
 
-        const controller = new AbortController();
-        abortController = controller;
-        const patch = (fn: (m: Message) => Message) => updateMessage(conversationId, reply.id, fn);
-
-        /*
-          Gom token: token mới vào `buffer`, mỗi khung hình (requestAnimationFrame) mới set() một lần.
-          Giảm số lần render, parse markdown và ghi localStorage (persist) khi token về dồn dập.
-        */
-        let buffer = "";
-        let frame: number | null = null;
-
-        /** Lấy hết phần đang gom và hủy khung hình đã hẹn. */
-        const takeBuffer = () => {
-          if (frame !== null) cancelAnimationFrame(frame);
-          frame = null;
-          const chunk = buffer;
-          buffer = "";
-          return chunk;
-        };
-
-        const flush = () => {
-          const chunk = takeBuffer();
-          if (chunk) patch((m) => ({ ...m, status: "streaming", content: m.content + chunk }));
-        };
-
-        /** Kết thúc lượt stream: ghép nốt phần còn trong buffer cùng lúc với đổi trạng thái (một lần set). */
-        const finish = (fields: Pick<Message, "status"> & Partial<Pick<Message, "error">>) => {
-          const chunk = takeBuffer();
-          patch((m) => ({ ...m, ...fields, content: m.content + chunk }));
-        };
-
-        try {
-          const stream = chatService.streamReply({
-            messages: history,
-            model: modelId,
-            signal: controller.signal,
-          });
-          for await (const token of stream) {
-            buffer += token;
-            frame ??= requestAnimationFrame(flush);
-          }
-          finish({ status: "done" });
-        } catch (err) {
-          if (isAbortError(err)) {
-            finish({ status: "stopped" });
-          } else {
-            const error = err instanceof Error ? err.message : "Đã có lỗi xảy ra.";
-            finish({ status: "error", error });
-          }
-        } finally {
-          if (abortController === controller) abortController = null;
-        }
-      };
-
-      return {
+    switchUser: (userId) => {
+      const s = get();
+      if (userId === s.userId && (s.hydrated || s.listStatus === "loading" || !userId)) return;
+      s.stopAll();
+      creating.clear();
+      epoch++;
+      set({
         conversations: [],
         activeId: null,
         draftModel: DEFAULT_MODEL_ID,
         hydrated: false,
-        userId: null,
-
-        send: (text) => {
-          const content = text.trim();
-          const state = get();
-          if (!content || selectIsStreaming(state)) return;
-
-          const active = selectActive(state);
-          const conversation = active ?? createConversation(state.draftModel);
-          if (!active) {
-            set((s) => ({ conversations: [conversation, ...s.conversations], activeId: conversation.id }));
-          }
-
-          const history = [...conversation.messages, createMessage("user", content)];
-          const isFirst = conversation.messages.length === 0;
-
-          update(conversation.id, (c) => ({
-            ...c,
-            title: isFirst ? titleFromText(content) : c.title,
-            messages: history,
-            updatedAt: Date.now(),
-          }));
-          // Đưa hội thoại vừa cập nhật lên đầu danh sách
-          set((s) => ({ conversations: [...s.conversations].sort((a, b) => b.updatedAt - a.updatedAt) }));
-          void runAssistant(conversation.id, history, conversation.model);
-        },
-
-        stop: () => abortController?.abort(),
-
-        regenerate: () => {
-          const state = get();
-          const active = selectActive(state);
-          if (!active || selectIsStreaming(state)) return;
-          const lastUserIndex = active.messages.map((m) => m.role).lastIndexOf("user");
-          if (lastUserIndex < 0) return;
-          void runAssistant(active.id, active.messages.slice(0, lastUserIndex + 1), active.model);
-        },
-
-        newChat: () => {
-          get().stop();
-          set({ activeId: null });
-        },
-
-        selectChat: (id) => {
-          get().stop();
-          set({ activeId: id });
-        },
-
-        deleteChat: (id) => {
-          if (id === get().activeId) get().newChat();
-          set((s) => ({ conversations: s.conversations.filter((c) => c.id !== id) }));
-        },
-
-        setModel: (id) => {
-          const active = selectActive(get());
-          if (active) update(active.id, (c) => ({ ...c, model: id }));
-          else set({ draftModel: id });
-        },
-
-        switchUser: (userId) => {
-          if (userId === get().userId && (get().hydrated || !userId)) return;
-          get().stop();
-          // Tắt đọc/ghi trước khi xóa state, rồi mới trỏ sang key của user mới và đọc lại
-          storageKey = null;
-          set({ conversations: [], activeId: null, draftModel: DEFAULT_MODEL_ID, hydrated: false, userId });
-          if (!userId) return;
-          const key = conversationsKey(userId);
-          claimLegacyConversations(key);
-          storageKey = key;
-          void useChatStore.persist.rehydrate();
-        },
-      };
+        userId,
+        listStatus: "idle",
+        listError: null,
+        hasMoreConversations: false,
+        notice: null,
+      });
+      if (userId) void get().loadConversations();
     },
-    {
-      name: CONVERSATIONS_STORAGE_KEY,
-      storage: conversationsStorage,
-      partialize: (s) => ({ conversations: s.conversations }),
-      // SSR + lưu theo user: không tự đọc storage, `switchUser()` đọc khi biết user (sau khi mount)
-      skipHydration: true,
-      onRehydrateStorage: () => () => {
-        // Sau khi đọc xong storage, mở hội thoại gần nhất
-        useChatStore.setState((s) => ({
-          hydrated: true,
-          activeId: s.activeId ?? s.conversations[0]?.id ?? null,
+
+    loadConversations: async () => {
+      if (!get().userId) return;
+      const runEpoch = epoch;
+      set({ listStatus: "loading", listError: null });
+      try {
+        const page = await conversationService.list(0);
+        if (runEpoch !== epoch) return;
+        const isFirstLoad = !get().hydrated;
+        set((s) => {
+          // Giữ hội thoại mới tạo ở client và tin nhắn đã tải của hội thoại đã có
+          const known = new Map(s.conversations.map((c) => [c.serverId, c]));
+          const drafts = s.conversations.filter((c) => !c.serverId);
+          const loaded = page.items.map((c) => {
+            const existing = known.get(c.serverId);
+            return existing ? { ...existing, title: c.title } : c;
+          });
+          return {
+            conversations: [...drafts, ...loaded].sort(byUpdatedAtDesc),
+            hasMoreConversations: page.total > page.items.length,
+            listStatus: "ready",
+            hydrated: true,
+          };
+        });
+        // Lần đầu: mở hội thoại gần nhất
+        const { activeId, conversations } = get();
+        if (isFirstLoad && !activeId && conversations[0]) get().selectChat(conversations[0].id);
+      } catch (err) {
+        if (runEpoch !== epoch) return;
+        set({ listStatus: "error", listError: errorMessage(err), hydrated: true });
+      }
+    },
+
+    loadMoreConversations: async () => {
+      const s = get();
+      if (!s.userId || s.listStatus === "loading" || !s.hasMoreConversations) return;
+      const runEpoch = epoch;
+      // Server sắp xếp mới nhất trước; hội thoại mới tạo trong phiên này cũng nằm ở đầu nên đếm cả vào skip
+      const skip = s.conversations.filter((c) => c.serverId).length;
+      set({ listStatus: "loading", listError: null });
+      try {
+        const page = await conversationService.list(skip);
+        if (runEpoch !== epoch) return;
+        set((st) => {
+          const known = new Set(st.conversations.map((c) => c.serverId));
+          const fresh = page.items.filter((c) => !known.has(c.serverId));
+          return {
+            conversations: [...st.conversations, ...fresh].sort(byUpdatedAtDesc),
+            hasMoreConversations: page.total > skip + page.items.length,
+            listStatus: "ready",
+          };
+        });
+      } catch (err) {
+        if (runEpoch !== epoch) return;
+        set({ listStatus: "error", listError: errorMessage(err) });
+      }
+    },
+
+    loadMessages: async (id) => {
+      const conversation = find(id);
+      if (!conversation?.serverId) return;
+      if (conversation.messagesStatus === "loading" || conversation.messagesStatus === "ready") return;
+      const runEpoch = epoch;
+      update(id, (c) => ({ ...c, messagesStatus: "loading", messagesError: undefined }));
+      try {
+        const page = await conversationService.messages(conversation.serverId);
+        if (runEpoch !== epoch) return;
+        update(id, (c) => ({
+          ...c,
+          messages: page.items,
+          hasOlderMessages: page.hasMore,
+          oldestMessageId: page.oldestId,
+          messagesStatus: "ready",
         }));
-      },
+      } catch (err) {
+        if (runEpoch !== epoch) return;
+        update(id, (c) => ({ ...c, messagesStatus: "error", messagesError: errorMessage(err) }));
+      }
     },
-  ),
-);
+
+    loadOlderMessages: async (id) => {
+      const conversation = find(id);
+      if (!conversation?.serverId || !conversation.hasOlderMessages || conversation.loadingOlder) return;
+      if (conversation.oldestMessageId === null) return;
+      const runEpoch = epoch;
+      update(id, (c) => ({ ...c, loadingOlder: true }));
+      try {
+        const page = await conversationService.messages(conversation.serverId, conversation.oldestMessageId);
+        if (runEpoch !== epoch) return;
+        update(id, (c) => ({
+          ...c,
+          messages: [...page.items, ...c.messages],
+          hasOlderMessages: page.hasMore,
+          oldestMessageId: page.oldestId ?? c.oldestMessageId,
+          loadingOlder: false,
+        }));
+      } catch (err) {
+        if (runEpoch !== epoch) return;
+        update(id, (c) => ({ ...c, loadingOlder: false }));
+        set({ notice: `Không tải được tin nhắn cũ hơn: ${errorMessage(err)}` });
+      }
+    },
+
+    dismissNotice: () => set({ notice: null }),
+  };
+});

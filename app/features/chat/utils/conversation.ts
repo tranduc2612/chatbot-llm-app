@@ -1,17 +1,30 @@
 import { createId } from "~/lib/id";
 import type { Conversation, Message, Role } from "../types";
 
-const TITLE_MAX = 42;
+/** Khớp `CHAT_TITLE_MAX_CHARS` mặc định của backend, để tiêu đề tạm trùng tiêu đề server tự đặt. */
+const TITLE_MAX = 50;
 
-/** Lấy tiêu đề hội thoại từ tin nhắn đầu tiên. */
+/** Tiêu đề hội thoại từ câu hỏi đầu tiên (cùng cách cắt với `make_title` của backend). */
 export function titleFromText(text: string) {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return "Hội thoại mới";
-  return clean.length > TITLE_MAX ? clean.slice(0, TITLE_MAX) + "..." : clean;
+  return clean.length > TITLE_MAX ? clean.slice(0, TITLE_MAX - 1).trimEnd() + "…" : clean;
 }
 
+/** Hội thoại mới chỉ có ở client; server tạo khi lượt hỏi đầu tiên được lưu. */
 export function createConversation(model: string): Conversation {
-  return { id: createId(), title: "Hội thoại mới", model, messages: [], updatedAt: Date.now() };
+  return {
+    id: createId(),
+    serverId: null,
+    title: "Hội thoại mới",
+    model,
+    messages: [],
+    updatedAt: Date.now(),
+    messagesStatus: "ready",
+    hasOlderMessages: false,
+    oldestMessageId: null,
+    loadingOlder: false,
+  };
 }
 
 export function createMessage(role: Role, content = "", status: Message["status"] = "done"): Message {
@@ -22,11 +35,11 @@ export function isInFlight(message: Message) {
   return message.status === "pending" || message.status === "streaming";
 }
 
-/** Tin nhắn đang stream dở khi tải lại trang coi như đã dừng. */
-export function normalizeStoredConversations(raw: unknown): Conversation[] {
-  if (!Array.isArray(raw)) return [];
-  return (raw as Conversation[]).map((c) => ({
-    ...c,
-    messages: c.messages.map((m) => (isInFlight(m) ? { ...m, status: "stopped" } : m)),
-  }));
+/** MySQL không lưu múi giờ → backend có thể trả datetime không hậu tố; giá trị luôn là UTC. */
+export function parseServerDate(value: string) {
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  const time = Date.parse(hasZone ? value : `${value}Z`);
+  return Number.isNaN(time) ? Date.now() : time;
 }
+
+export const byUpdatedAtDesc = (a: Conversation, b: Conversation) => b.updatedAt - a.updatedAt;

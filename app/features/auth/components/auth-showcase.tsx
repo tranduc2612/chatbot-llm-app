@@ -4,7 +4,7 @@ import { fadeUp } from "~/lib/motion";
 
 const HIGHLIGHTS = [
   { icon: Lightning, title: "Trả lời rõ ràng", text: "Câu trả lời trình bày bằng Markdown, chép code chỉ một chạm." },
-  { icon: ClockCounterClockwise, title: "Lưu lịch sử hội thoại", text: "Lưu trên trình duyệt này, riêng cho từng tài khoản." },
+  { icon: ClockCounterClockwise, title: "Lưu lịch sử hội thoại", text: "Lưu trên server, mở lại được trên mọi thiết bị." },
   { icon: ChatsCircle, title: "Chọn model cho từng câu hỏi", text: "Nhanh cho câu ngắn, sâu cho bài toán khó." },
 ];
 

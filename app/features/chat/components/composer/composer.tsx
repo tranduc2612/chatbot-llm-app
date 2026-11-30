@@ -8,6 +8,8 @@ interface ComposerProps {
   onSend: (text: string) => void;
   onStop: () => void;
   isStreaming: boolean;
+  /** Chưa cho gửi (vd. đang tải tin nhắn của hội thoại). Vẫn gõ được. */
+  disabled?: boolean;
   /** Đổi giá trị này (vd. id hội thoại) để focus lại ô nhập. */
   focusKey?: string | null;
   placeholder?: string;
@@ -17,6 +19,7 @@ export function Composer({
   onSend,
   onStop,
   isStreaming,
+  disabled = false,
   focusKey,
   placeholder = "Nhắn cho Lumen...",
 }: ComposerProps) {
@@ -28,7 +31,7 @@ export function Composer({
     textareaRef.current?.focus();
   }, [focusKey]);
 
-  const canSend = value.trim().length > 0 && !isStreaming;
+  const canSend = value.trim().length > 0 && !isStreaming && !disabled;
 
   const submit = () => {
     if (!canSend) return;

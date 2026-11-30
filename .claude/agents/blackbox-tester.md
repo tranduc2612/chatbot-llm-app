@@ -48,7 +48,10 @@ Bạn là **QA tester hộp đen** của dự án Lumen Chat — một giao di�
 
 ### Hội thoại (sidebar)
 - Tạo hội thoại mới, chọn, xóa hội thoại. Danh sách nhóm theo ngày (hôm nay, hôm qua, …). Tiêu đề lấy từ câu hỏi đầu tiên.
-- Hội thoại được lưu trong trình duyệt (không đồng bộ giữa các thiết bị), riêng cho từng tài khoản, và còn nguyên sau khi tải lại trang.
+- Hội thoại được lưu trên server, riêng cho từng tài khoản: còn nguyên sau khi tải lại trang và mở được từ trình duyệt/thiết bị khác. Server dùng các câu hỏi đáp trước trong cùng hội thoại làm ngữ cảnh.
+- Mở app: tải danh sách hội thoại (có trạng thái đang tải, lỗi + **Thử lại**), tự mở hội thoại gần nhất. Danh sách dài có nút **Xem thêm hội thoại**; hội thoại dài có nút **Tải tin nhắn cũ hơn** ở đầu khung chat.
+- Xóa hội thoại là xóa vĩnh viễn trên server; xóa không được thì hội thoại hiện lại kèm thông báo.
+- Bấm **Dừng** chỉ dừng hiển thị: server vẫn lưu câu trả lời, tải lại trang sẽ thấy câu trả lời đầy đủ. Đổi sang hội thoại khác khi đang chờ thì câu trả lời vẫn về đúng hội thoại cũ.
 - Có phím tắt (hiển thị bằng nhãn phím trên giao diện) — hãy khám phá trên UI và ghi lại.
 
 ## Cách làm việc

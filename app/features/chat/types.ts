@@ -15,12 +15,26 @@ export interface Message {
   error?: string;
 }
 
+/** Trạng thái tải dữ liệu từ server. */
+export type LoadStatus = "idle" | "loading" | "ready" | "error";
+
 export interface Conversation {
+  /** Id phía client, không đổi suốt vòng đời (hội thoại tải từ server: trùng `serverId`). */
   id: string;
+  /** Id trên server; null khi hội thoại mới tạo và server chưa lưu lượt hỏi đầu tiên. */
+  serverId: string | null;
   title: string;
   model: string;
   messages: Message[];
   updatedAt: number;
+  /** Tải tin nhắn: "idle" = chưa tải; hội thoại mới tạo ở client luôn "ready". */
+  messagesStatus: LoadStatus;
+  messagesError?: string;
+  /** Server còn tin cũ hơn tin đầu tiên đang có. */
+  hasOlderMessages: boolean;
+  /** Id (server) của tin cũ nhất đã tải, làm cursor `before` khi tải trang cũ hơn. */
+  oldestMessageId: number | null;
+  loadingOlder: boolean;
 }
 
 export interface ModelOption {
