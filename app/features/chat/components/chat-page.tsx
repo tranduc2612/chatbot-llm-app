@@ -63,7 +63,7 @@ export function ChatPage() {
             focusKey={chat.activeId}
           />
           <p className="mt-2 text-center text-xs text-zinc-600 short:hidden dark:text-zinc-400">
-            Đây là bản mock. Câu trả lời chưa đến từ model thật.
+            Câu trả lời do AI tạo ra và có thể chưa chính xác.
           </p>
         </div>
       </main>

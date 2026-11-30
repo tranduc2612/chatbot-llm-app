@@ -6,5 +6,13 @@ export { ChatPage } from "./components/chat-page";
 export { useChat, type ChatController } from "./hooks/use-chat";
 export { useChatStore } from "./stores/chat-store";
 export { chatService, type ChatService, type StreamReplyParams } from "./services/chat-service";
-export { MODELS, DEFAULT_MODEL_ID } from "./constants";
+export {
+  askMutationOptions,
+  chatMutationKeys,
+  postAsk,
+  type AskRequest,
+  type AskResponse,
+  type SourceChunk,
+} from "./services/chat-api";
+export { MODELS, DEFAULT_MODEL_ID, CHAT_ENDPOINTS } from "./constants";
 export type { Conversation, Message, MessageStatus, ModelOption, Role } from "./types";
