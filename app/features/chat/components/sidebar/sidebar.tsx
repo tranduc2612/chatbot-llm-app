@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import { X } from "@phosphor-icons/react";
+import { Files, X } from "@phosphor-icons/react";
+import { Link } from "react-router";
 import { Brand } from "~/components/brand";
 import { IconButton } from "~/components/ui";
-import type { User } from "~/features/auth";
+import { ADMIN_ROUTES, isAdmin, type User } from "~/features/auth";
 import { cn } from "~/lib/cn";
 import type { Conversation } from "../../types";
 import { ConversationList } from "./conversation-list";
@@ -103,6 +104,15 @@ export function Sidebar({
         </nav>
 
         <div className="shrink-0 border-t border-zinc-900/5 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/5">
+          {isAdmin(user) && (
+            <Link
+              to={ADMIN_ROUTES.documents}
+              className="mb-1 flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-zinc-700 transition hover:bg-white/60 dark:text-zinc-300 dark:hover:bg-white/5"
+            >
+              <Files size={18} className="text-accent-600 dark:text-accent-400" />
+              Quản lý tài liệu
+            </Link>
+          )}
           <UserCard user={user} onLogout={onLogout} />
         </div>
       </aside>

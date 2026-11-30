@@ -1,6 +1,8 @@
 import { redirect } from "react-router";
 import { getAccessToken, getRefreshToken } from "~/lib/auth-tokens";
 import { AUTH_ROUTES } from "./constants";
+import { authService } from "./services/auth-service";
+import type { User } from "./types";
 
 /*
   Route guard, gọi trong `clientLoader` (token nằm ở localStorage nên chỉ kiểm tra được phía client).
@@ -42,3 +44,27 @@ export function requireGuest(request: Request) {
 /** Trang đích sau khi đăng nhập/đăng ký, lấy từ `?redirectTo=` (đã lọc). */
 export const redirectTarget = (request: Request) =>
   safeRedirect(new URL(request.url).searchParams.get(REDIRECT_PARAM));
+
+/** User có quyền admin không. */
+export const isAdmin = (user: User | null | undefined) => user?.role === "admin";
+
+/**
+ * Trang chỉ dành cho admin: chưa đăng nhập → /login; không phải admin → trang chủ.
+ * Hỏi `/auth/me` (có cache TanStack Query) để lấy role mới nhất; lỗi mạng thì dùng bản lưu tạm.
+ * Đây chỉ là chặn ở giao diện, backend vẫn tự kiểm tra quyền (403).
+ */
+export async function requireAdmin(request: Request) {
+  requireAuth(request);
+  let user: User | null;
+  try {
+    user = await authService.fetchCurrentUser();
+  } catch {
+    user = authService.getCurrentUser();
+  }
+  if (!user) {
+    const url = new URL(request.url);
+    throw redirect(loginUrl(url.pathname + url.search));
+  }
+  if (!isAdmin(user)) throw redirect(AUTH_ROUTES.afterAuth);
+  return user;
+}

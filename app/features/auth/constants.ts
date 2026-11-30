@@ -20,3 +20,8 @@ export const AUTH_ROUTES = {
   register: "/register",
   afterAuth: "/",
 } as const;
+
+/** Trang chỉ dành cho admin (bọc bởi `layouts/admin-layout.tsx`). */
+export const ADMIN_ROUTES = {
+  documents: "/admin/documents",
+} as const;

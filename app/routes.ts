@@ -5,6 +5,11 @@ export default [
   layout("layouts/protected-layout.tsx", [
     // Trang chat (layout sidebar nằm trong ChatPage)
     index("routes/home.tsx"),
+
+    // Trang chỉ dành cho admin: AdminLayout chặn user không phải admin
+    layout("layouts/admin-layout.tsx", [
+      route("admin/documents", "routes/admin-documents.tsx"), // /admin/documents
+    ]),
   ]),
 
   // Trang chỉ dành cho khách, dùng chung AuthLayout; đã đăng nhập thì về trang chat

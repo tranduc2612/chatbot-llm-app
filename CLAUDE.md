@@ -34,9 +34,11 @@ app/
 ├─ routes/            # Route mỏng: meta, clientAction, render component của feature
 │  ├─ home.tsx        #   /          → ChatPage
 │  ├─ login.tsx       #   /login     → LoginForm  (clientAction → handleLogin)
-│  └─ register.tsx    #   /register  → RegisterForm (clientAction → handleRegister)
+│  ├─ register.tsx    #   /register  → RegisterForm (clientAction → handleRegister)
+│  └─ admin-documents.tsx # /admin/documents → DocumentsPage (chỉ admin)
 ├─ layouts/
 │  ├─ protected-layout.tsx  # Bọc trang cần đăng nhập (/): clientLoader → requireAuth
+│  ├─ admin-layout.tsx      # Lồng trong protected-layout, bọc trang chỉ admin: clientLoader → requireAdmin
 │  └─ auth-layout.tsx       # Bọc /login, /register: clientLoader → requireGuest (layout() không thêm URL)
 ├─ components/
 │  ├─ ui/             # Primitives dùng chung: Button, IconButton, CopyButton, Input, PasswordInput,
@@ -46,7 +48,8 @@ app/
 ├─ lib/               # cn, createId, sleep/isAbortError, preset motion, env (biến môi trường runtime), api-client (fetch + base URL + refresh token), auth-tokens, query-client
 └─ features/
    ├─ chat/           # types, constants/, utils/, services/, stores/, hooks/, components/
-   └─ auth/           # types, constants, actions.ts, utils/, services/, stores/, hooks/, components/
+   ├─ auth/           # types, constants, actions.ts, utils/, services/, stores/, hooks/, components/
+   └─ documents/      # Trang quản trị tài liệu RAG (admin): types, constants, utils/, services/, hooks/, components/
 ```
 
 ### Quy ước bắt buộc
@@ -84,6 +87,15 @@ app/
   - `handleLogin`/`handleRegister` redirect về `redirectTarget(request)` (`?redirectTo=` được `<Form>` giữ trong URL action); `AuthTabs` giữ `search` khi đổi tab. `safeRedirect` chỉ nhận đường dẫn nội bộ (chặn `//host`, `https://...`).
   - `ProtectedLayout` theo dõi `useSession()`: user thành null **và** token đã bị xóa (đăng xuất / refresh hỏng) → về `/login`. Còn token mà chưa có user (lỗi mạng) thì ở lại, để không lặp redirect với `requireGuest`.
   - Thêm trang cần đăng nhập: đặt route vào trong `layout("layouts/protected-layout.tsx", [...])` ở `app/routes.ts`.
+  - `requireAdmin(request)` (async): như `requireAuth`, rồi lấy role qua `fetchCurrentUser()` (cache `/auth/me`; lỗi mạng → bản lưu tạm); không phải admin → `/`. `isAdmin(user)`, đường dẫn trong `ADMIN_ROUTES`. `AdminLayout` cũng tự về `/` nếu user (sau `/auth/me`) không còn là admin. Trang chỉ admin: đặt trong `layout("layouts/admin-layout.tsx", [...])` (đã lồng trong protected-layout). Chỉ là chặn ở UI — backend vẫn trả 403.
+
+## Feature documents (chỉ admin)
+
+- `/admin/documents` → `DocumentsPage`; sidebar chat hiện link "Quản lý tài liệu" khi `isAdmin(user)`.
+- **API** (`services/documents-api.ts`): `getDocuments({ page, search })` → `GET /rag/documents?skip&limit&search` → `{ total, items: DocumentInfo[] }` (`document_id, filename, chunks, pages, uploaded_by, uploaded_at`). `documentsQueryOptions` dùng `keepPreviousData`.
+- `useDocuments()`: trang và từ khóa nằm trên URL (`?page=2&q=...`), ô tìm kiếm debounce 300ms, đổi từ khóa → về trang 1. Cỡ trang `DOCUMENTS_PAGE_SIZE = 20`.
+- Backend còn có `POST /rag/documents` (upload) và `DELETE /rag/documents/{id}`, UI chưa dùng.
+
 
 ## Giao diện / design tokens (`app/app.css`)
 
