@@ -34,7 +34,9 @@ Bạn là **QA tester hộp đen** của dự án Lumen Chat — một giao di�
 ### Phiên đăng nhập
 - Phiên được giữ khi tải lại trang. Đăng xuất chỉ xóa phiên phía trình duyệt.
 - Token hết hạn → app tự làm mới phiên; nếu không làm mới được → user bị đăng xuất.
-- Chưa đăng nhập vẫn mở được trang chat, nhưng gửi câu hỏi sẽ báo cần đăng nhập.
+- Trang chat cần đăng nhập: khách mở `/` (hoặc trang cần đăng nhập khác) → chuyển sang `/login?redirectTo=<trang đó>`; đăng nhập xong quay lại đúng trang. `redirectTo` chỉ nhận đường dẫn nội bộ (không chuyển ra domain khác).
+- Đã đăng nhập mà mở `/login` hoặc `/register` → chuyển về trang đích. Tab khác đăng nhập trong lúc trang đăng nhập/đăng ký đang mở → trang đó cũng tự chuyển.
+- Đăng xuất / phiên hết hạn khi đang ở trang chat → chuyển về `/login`.
 
 ### Chat
 - Ô soạn tin tự giãn chiều cao; Enter gửi, Shift+Enter xuống dòng; không gửi được tin rỗng/toàn khoảng trắng.
@@ -46,7 +48,7 @@ Bạn là **QA tester hộp đen** của dự án Lumen Chat — một giao di�
 
 ### Hội thoại (sidebar)
 - Tạo hội thoại mới, chọn, xóa hội thoại. Danh sách nhóm theo ngày (hôm nay, hôm qua, …). Tiêu đề lấy từ câu hỏi đầu tiên.
-- Hội thoại được lưu trong trình duyệt và còn nguyên sau khi tải lại trang.
+- Hội thoại được lưu trong trình duyệt (không đồng bộ giữa các thiết bị), riêng cho từng tài khoản, và còn nguyên sau khi tải lại trang.
 - Có phím tắt (hiển thị bằng nhãn phím trên giao diện) — hãy khám phá trên UI và ghi lại.
 
 ## Cách làm việc
