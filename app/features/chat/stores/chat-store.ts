@@ -78,6 +78,33 @@ export const useChatStore = create<ChatState>()(
         abortController = controller;
         const patch = (fn: (m: Message) => Message) => updateMessage(conversationId, reply.id, fn);
 
+        /*
+          Gom token: token mới vào `buffer`, mỗi khung hình (requestAnimationFrame) mới set() một lần.
+          Giảm số lần render, parse markdown và ghi localStorage (persist) khi token về dồn dập.
+        */
+        let buffer = "";
+        let frame: number | null = null;
+
+        /** Lấy hết phần đang gom và hủy khung hình đã hẹn. */
+        const takeBuffer = () => {
+          if (frame !== null) cancelAnimationFrame(frame);
+          frame = null;
+          const chunk = buffer;
+          buffer = "";
+          return chunk;
+        };
+
+        const flush = () => {
+          const chunk = takeBuffer();
+          if (chunk) patch((m) => ({ ...m, status: "streaming", content: m.content + chunk }));
+        };
+
+        /** Kết thúc lượt stream: ghép nốt phần còn trong buffer cùng lúc với đổi trạng thái (một lần set). */
+        const finish = (fields: Pick<Message, "status"> & Partial<Pick<Message, "error">>) => {
+          const chunk = takeBuffer();
+          patch((m) => ({ ...m, ...fields, content: m.content + chunk }));
+        };
+
         try {
           const stream = chatService.streamReply({
             messages: history,
@@ -85,15 +112,16 @@ export const useChatStore = create<ChatState>()(
             signal: controller.signal,
           });
           for await (const token of stream) {
-            patch((m) => ({ ...m, status: "streaming", content: m.content + token }));
+            buffer += token;
+            frame ??= requestAnimationFrame(flush);
           }
-          patch((m) => ({ ...m, status: "done" }));
+          finish({ status: "done" });
         } catch (err) {
           if (isAbortError(err)) {
-            patch((m) => ({ ...m, status: "stopped" }));
+            finish({ status: "stopped" });
           } else {
             const error = err instanceof Error ? err.message : "Đã có lỗi xảy ra.";
-            patch((m) => ({ ...m, status: "error", error }));
+            finish({ status: "error", error });
           }
         } finally {
           if (abortController === controller) abortController = null;
