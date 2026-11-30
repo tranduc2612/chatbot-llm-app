@@ -1,3 +1,5 @@
+import { UPLOAD_EXTENSIONS, UPLOAD_MAX_MB } from "../constants";
+
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" });
 
 /** "30 thg 11, 2026, 14:05"; null/hỏng → "—". */
@@ -17,4 +19,22 @@ export function fileExtension(filename: string) {
 export function parsePage(value: string | null) {
   const n = Number(value);
   return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/** "1,2 MB", "340 KB". */
+export function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB`;
+}
+
+/** Kiểm tra trước khi gửi (cùng ràng buộc với backend). Trả câu lỗi, hợp lệ → null. */
+export function validateUploadFile(file: File): string | null {
+  const name = file.name.toLowerCase();
+  if (!UPLOAD_EXTENSIONS.some((ext) => name.endsWith(ext))) {
+    return `Chỉ hỗ trợ ${UPLOAD_EXTENSIONS.join(", ")}.`;
+  }
+  if (file.size === 0) return "File rỗng.";
+  if (file.size > UPLOAD_MAX_MB * 1024 * 1024) return `File vượt quá ${UPLOAD_MAX_MB} MB.`;
+  return null;
 }

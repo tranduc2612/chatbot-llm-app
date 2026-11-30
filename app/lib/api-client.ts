@@ -59,6 +59,8 @@ export interface ApiRequestOptions {
   body?: unknown;
   /** Gửi dạng `application/x-www-form-urlencoded` (vd. OAuth2 password form của `/auth/login`). */
   form?: Record<string, string>;
+  /** Gửi dạng `multipart/form-data` (upload file). Không tự đặt Content-Type để trình duyệt thêm boundary. */
+  formData?: FormData;
   signal?: AbortSignal;
   headers?: HeadersInit;
   /** false: không gắn token, không tự refresh (đăng nhập, đăng ký). Mặc định true. */
@@ -102,12 +104,14 @@ function refreshTokens(): Promise<boolean> {
 /* ---------- Request ---------- */
 
 async function send(path: string, options: ApiRequestOptions): Promise<Response> {
-  const { method = "GET", body, form, signal, headers, auth = true } = options;
+  const { method = "GET", body, form, formData, signal, headers, auth = true } = options;
   const token = auth ? getAccessToken() : null;
 
   let contentType: string | undefined;
   let payload: BodyInit | undefined;
-  if (form) {
+  if (formData) {
+    payload = formData;
+  } else if (form) {
     contentType = "application/x-www-form-urlencoded";
     payload = new URLSearchParams(form);
   } else if (body !== undefined) {

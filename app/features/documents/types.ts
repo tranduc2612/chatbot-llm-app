@@ -23,3 +23,22 @@ export interface DocumentListParams {
   /** Lọc theo tên file (rỗng = tất cả). */
   search: string;
 }
+
+/** Kết quả `POST /rag/documents`. */
+export interface DocumentIngestResponse {
+  document_id: string;
+  filename: string;
+  chunks: number;
+}
+
+export type UploadStatus = "queued" | "uploading" | "done" | "error";
+
+/** Một file trong hàng đợi tải lên (chỉ ở phía client). */
+export interface UploadItem {
+  id: string;
+  file: File;
+  status: UploadStatus;
+  /** Có khi `done`. */
+  chunks?: number;
+  error?: string;
+}
