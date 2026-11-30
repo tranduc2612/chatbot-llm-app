@@ -1,16 +1,26 @@
+export type UserRole = "admin" | "user" | (string & {});
+
+/** Người dùng đã đăng nhập (đã chuyển từ `UserResponse` của backend sang dạng UI dùng). */
 export interface User {
   id: string;
+  /** Tên hiển thị: `full_name`, thiếu thì dùng `username`. */
   name: string;
   email: string;
+  username: string;
+  role: UserRole;
 }
 
 export interface LoginValues {
-  email: string;
+  /** Email hoặc tên đăng nhập (backend nhận cả hai ở trường `username`). */
+  identifier: string;
   password: string;
 }
 
-export interface RegisterValues extends LoginValues {
+export interface RegisterValues {
   name: string;
+  username: string;
+  email: string;
+  password: string;
   confirmPassword: string;
 }
 

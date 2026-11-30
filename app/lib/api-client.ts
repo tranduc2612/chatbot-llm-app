@@ -1,13 +1,21 @@
+import {
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  notifySessionExpired,
+  setTokens,
+} from "./auth-tokens";
 import { getEnv } from "./env";
 
 /**
  * HTTP client dùng chung cho backend (FastAPI).
  * Base URL lấy từ biến môi trường `API_BASE_URL` lúc chạy (xem `~/lib/env.ts`).
+ * Tự gắn `Authorization: Bearer`, gặp 401 thì làm mới token qua `/auth/refresh` rồi thử lại một lần.
  */
 export const getApiBaseUrl = () => getEnv().API_BASE_URL;
 
-/** Key localStorage chứa access token (JWT) gửi kèm header `Authorization: Bearer`. */
-export const ACCESS_TOKEN_STORAGE_KEY = "llm-app:access-token";
+/** Endpoint làm mới token của backend (`api/route/auth.py`). */
+const REFRESH_PATH = "/auth/refresh";
 
 export class ApiError extends Error {
   constructor(
@@ -17,15 +25,6 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = "ApiError";
-  }
-}
-
-function getAccessToken() {
-  if (typeof window === "undefined") return null;
-  try {
-    return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
   }
 }
 
@@ -40,46 +39,116 @@ function messageFromDetail(detail: unknown): string | null {
 }
 
 const STATUS_MESSAGES: Record<number, string> = {
-  401: "Bạn cần đăng nhập để dùng chức năng này.",
+  401: "Phiên đăng nhập đã hết hạn hoặc bạn chưa đăng nhập.",
   403: "Bạn không có quyền thực hiện thao tác này.",
   404: "Không tìm thấy endpoint trên server.",
 };
 
+const connectionError = () =>
+  new ApiError("Không kết nối được tới server. Kiểm tra backend đã chạy chưa.", 0);
+
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Gửi dạng JSON. */
   body?: unknown;
+  /** Gửi dạng `application/x-www-form-urlencoded` (vd. OAuth2 password form của `/auth/login`). */
+  form?: Record<string, string>;
   signal?: AbortSignal;
   headers?: HeadersInit;
+  /** false: không gắn token, không tự refresh (đăng nhập, đăng ký). Mặc định true. */
+  auth?: boolean;
 }
 
-export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { method = "GET", body, signal, headers } = options;
-  const token = getAccessToken();
+const buildUrl = (path: string) => `${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 
-  let res: Response;
+/* ---------- Làm mới token (gộp các request 401 đồng thời vào một lần gọi) ---------- */
+
+let refreshing: Promise<boolean> | null = null;
+
+/** true: đã có token mới. false: refresh token không hợp lệ. Lỗi mạng thì ném ApiError. */
+function refreshTokens(): Promise<boolean> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return Promise.resolve(false);
+
+  refreshing ??= (async () => {
+    try {
+      let res: Response;
+      try {
+        res = await fetch(buildUrl(REFRESH_PATH), {
+          method: "POST",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+      } catch {
+        throw connectionError();
+      }
+      if (!res.ok) return false;
+      const data = (await res.json()) as { access_token: string; refresh_token: string };
+      setTokens({ accessToken: data.access_token, refreshToken: data.refresh_token });
+      return true;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+/* ---------- Request ---------- */
+
+async function send(path: string, options: ApiRequestOptions): Promise<Response> {
+  const { method = "GET", body, form, signal, headers, auth = true } = options;
+  const token = auth ? getAccessToken() : null;
+
+  let contentType: string | undefined;
+  let payload: BodyInit | undefined;
+  if (form) {
+    contentType = "application/x-www-form-urlencoded";
+    payload = new URLSearchParams(form);
+  } else if (body !== undefined) {
+    contentType = "application/json";
+    payload = JSON.stringify(body);
+  }
+
   try {
-    res = await fetch(`${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`, {
+    return await fetch(buildUrl(path), {
       method,
       signal,
       headers: {
         Accept: "application/json",
-        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...(contentType && { "Content-Type": contentType }),
         ...(token && { Authorization: `Bearer ${token}` }),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: payload,
     });
   } catch (err) {
     if (signal?.aborted) throw err; // giữ AbortError để UI hiển thị "đã dừng"
-    throw new ApiError("Không kết nối được tới server. Kiểm tra backend đã chạy chưa.", 0);
+    throw connectionError();
+  }
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const auth = options.auth ?? true;
+  let res = await send(path, options);
+
+  if (res.status === 401 && auth && (getAccessToken() || getRefreshToken())) {
+    if (await refreshTokens()) {
+      res = await send(path, options);
+    }
+    if (res.status === 401) {
+      // Refresh token cũng hết hạn/không hợp lệ: đăng xuất phía client
+      clearTokens();
+      notifySessionExpired();
+    }
   }
 
   const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
 
   if (!res.ok) {
     const detail = data && typeof data === "object" && "detail" in data ? data.detail : undefined;
-    const message =
-      STATUS_MESSAGES[res.status] ?? messageFromDetail(detail) ?? `Lỗi máy chủ (${res.status}).`;
+    // Request không cần đăng nhập (login...) ưu tiên `detail` của server để caller tự diễn giải
+    const generic = auth ? STATUS_MESSAGES[res.status] : undefined;
+    const message = generic ?? messageFromDetail(detail) ?? `Lỗi máy chủ (${res.status}).`;
     throw new ApiError(message, res.status, detail);
   }
 

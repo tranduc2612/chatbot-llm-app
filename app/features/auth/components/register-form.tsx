@@ -20,6 +20,18 @@ export function RegisterForm({ actionData }: { actionData?: AuthActionData<Regis
           <Input appearance="glass" name="name" autoComplete="name" placeholder="Minh Anh" defaultValue={actionData?.values?.name} />
         </FormField>
 
+        <FormField label="Tên đăng nhập" hint="Chữ không dấu, số và _ . -" error={errors?.username}>
+          <Input
+            appearance="glass"
+            name="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="minhanh"
+            defaultValue={actionData?.values?.username}
+          />
+        </FormField>
+
         <FormField label="Email" error={errors?.email}>
           <Input
             appearance="glass"

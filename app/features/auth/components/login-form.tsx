@@ -16,14 +16,15 @@ export function LoginForm({ actionData }: { actionData?: AuthActionData<LoginVal
       <Form method="post" noValidate className="grid gap-4 sm:gap-5">
         <FormAlert message={actionData?.formError} />
 
-        <FormField label="Email" error={errors?.email}>
+        <FormField label="Email hoặc tên đăng nhập" error={errors?.identifier}>
           <Input
             appearance="glass"
-            name="email"
-            type="email"
-            autoComplete="email"
+            name="identifier"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             placeholder="ban@vidu.com"
-            defaultValue={actionData?.values?.email}
+            defaultValue={actionData?.values?.identifier}
           />
         </FormField>
 
