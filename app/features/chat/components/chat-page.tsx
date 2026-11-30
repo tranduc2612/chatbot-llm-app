@@ -11,8 +11,9 @@ import { Sidebar } from "./sidebar";
 
 /** Bố cục toàn trang chat: nối state từ useChat vào các component trình bày. */
 export function ChatPage() {
-  const chat = useChat();
   const session = useSession();
+  // Lịch sử hội thoại lưu riêng cho từng tài khoản
+  const chat = useChat(session.ready ? (session.user?.id ?? null) : null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useHotkey("mod+k", chat.newChat);

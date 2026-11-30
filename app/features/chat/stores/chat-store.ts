@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { isAbortError } from "~/lib/sleep";
-import { CONVERSATIONS_STORAGE_KEY, DEFAULT_MODEL_ID } from "../constants";
+import { CONVERSATIONS_STORAGE_KEY, conversationsKey, DEFAULT_MODEL_ID } from "../constants";
 import { chatService } from "../services/chat-service";
 import type { Conversation, Message } from "../types";
 import {
@@ -17,8 +17,10 @@ interface ChatState {
   activeId: string | null;
   /** Model chọn cho hội thoại mới (chưa được tạo). */
   draftModel: string;
-  /** Đã đọc xong localStorage. */
+  /** Đã đọc xong lịch sử của user hiện tại từ localStorage. */
   hydrated: boolean;
+  /** User đang sở hữu lịch sử trong store (null: chưa đăng nhập / đã đăng xuất). */
+  userId: string | null;
 
   send: (text: string) => void;
   stop: () => void;
@@ -27,26 +29,45 @@ interface ChatState {
   selectChat: (id: string) => void;
   deleteChat: (id: string) => void;
   setModel: (id: string) => void;
+  /** Đổi chủ lịch sử: dừng stream, xóa state đang hiển thị, đọc lịch sử của `userId`. */
+  switchUser: (userId: string | null) => void;
 }
 
 type PersistedState = Pick<ChatState, "conversations">;
 
 /*
-  Giữ nguyên định dạng cũ trong localStorage (mảng Conversation[]),
-  nên dữ liệu đã lưu trước khi chuyển sang zustand vẫn đọc được.
+  Lưu theo từng user: storage bỏ qua `name` của persist, dùng `storageKey` hiện tại.
+  storageKey = null (chưa đăng nhập, hoặc đang đổi user) → không đọc, không ghi,
+  để state rỗng lúc chuyển không ghi đè lên lịch sử của ai.
+  Định dạng giữ như cũ: mảng Conversation[] thô.
 */
+let storageKey: string | null = null;
+
+/** Dữ liệu cũ (key chung, trước khi tách theo user) → chuyển cho user đầu tiên chưa có lịch sử. */
+function claimLegacyConversations(key: string) {
+  const legacy = localStorage.getItem(CONVERSATIONS_STORAGE_KEY);
+  if (legacy === null) return;
+  if (localStorage.getItem(key) === null) localStorage.setItem(key, legacy);
+  localStorage.removeItem(CONVERSATIONS_STORAGE_KEY);
+}
+
 const conversationsStorage: PersistStorage<PersistedState> = {
-  getItem: (key) => {
+  getItem: () => {
+    if (!storageKey) return null;
     try {
-      const raw = localStorage.getItem(key);
+      const raw = localStorage.getItem(storageKey);
       if (raw === null) return null;
       return { state: { conversations: normalizeStoredConversations(JSON.parse(raw)) }, version: 0 };
     } catch {
       return null; // dữ liệu hỏng: giữ giá trị mặc định
     }
   },
-  setItem: (key, value) => localStorage.setItem(key, JSON.stringify(value.state.conversations)),
-  removeItem: (key) => localStorage.removeItem(key),
+  setItem: (_key, value) => {
+    if (storageKey) localStorage.setItem(storageKey, JSON.stringify(value.state.conversations));
+  },
+  removeItem: () => {
+    if (storageKey) localStorage.removeItem(storageKey);
+  },
 };
 
 /** AbortController của lượt stream hiện tại. Không phải state hiển thị nên để ngoài store. */
@@ -133,6 +154,7 @@ export const useChatStore = create<ChatState>()(
         activeId: null,
         draftModel: DEFAULT_MODEL_ID,
         hydrated: false,
+        userId: null,
 
         send: (text) => {
           const content = text.trim();
@@ -190,13 +212,26 @@ export const useChatStore = create<ChatState>()(
           if (active) update(active.id, (c) => ({ ...c, model: id }));
           else set({ draftModel: id });
         },
+
+        switchUser: (userId) => {
+          if (userId === get().userId && (get().hydrated || !userId)) return;
+          get().stop();
+          // Tắt đọc/ghi trước khi xóa state, rồi mới trỏ sang key của user mới và đọc lại
+          storageKey = null;
+          set({ conversations: [], activeId: null, draftModel: DEFAULT_MODEL_ID, hydrated: false, userId });
+          if (!userId) return;
+          const key = conversationsKey(userId);
+          claimLegacyConversations(key);
+          storageKey = key;
+          void useChatStore.persist.rehydrate();
+        },
       };
     },
     {
       name: CONVERSATIONS_STORAGE_KEY,
       storage: conversationsStorage,
       partialize: (s) => ({ conversations: s.conversations }),
-      // SSR: không đọc storage lúc tạo store, gọi `rehydrate()` sau khi mount
+      // SSR + lưu theo user: không tự đọc storage, `switchUser()` đọc khi biết user (sau khi mount)
       skipHydration: true,
       onRehydrateStorage: () => () => {
         // Sau khi đọc xong storage, mở hội thoại gần nhất

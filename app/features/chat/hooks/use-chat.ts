@@ -4,15 +4,17 @@ import { selectActive, selectIsStreaming, useChatStore } from "../stores/chat-st
 
 /**
  * Điều phối phiên chat cho container: đọc state và action từ `useChatStore`,
- * đọc localStorage sau khi mount, dừng stream khi rời trang.
+ * nạp lịch sử của `userId` (đổi tài khoản / đăng xuất thì nạp lại hoặc xóa), dừng stream khi rời trang.
  * Component con muốn đọc một phần state có thể dùng thẳng `useChatStore(selector)`.
+ *
+ * @param userId id user đang đăng nhập; null khi chưa biết hoặc đã đăng xuất.
  */
-export function useChat() {
+export function useChat(userId: string | null) {
   useEffect(() => {
-    const { persist } = useChatStore;
-    if (!persist.hasHydrated()) void persist.rehydrate();
-    return () => useChatStore.getState().stop();
-  }, []);
+    useChatStore.getState().switchUser(userId);
+  }, [userId]);
+
+  useEffect(() => () => useChatStore.getState().stop(), []);
 
   return useChatStore(
     useShallow((s) => {
