@@ -19,4 +19,10 @@ COPY ./package.json package-lock.json /app/
 COPY --from=production-dependencies-env /app/node_modules /app/node_modules
 COPY --from=build-env /app/build /app/build
 WORKDIR /app
+# Giá trị mặc định — ghi đè khi chạy: docker run -e API_BASE_URL=https://api.example.com/api/v1 ...
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV APP_ENV=production
+ENV API_BASE_URL=http://localhost:8000/api/v1
+EXPOSE 3000
 CMD ["npm", "run", "start"]
