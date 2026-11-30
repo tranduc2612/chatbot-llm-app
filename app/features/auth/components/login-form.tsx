@@ -35,13 +35,17 @@ export function LoginForm({ actionData }: { actionData?: AuthActionData<LoginVal
           label="Mật khẩu"
           error={errors?.password}
           labelAside={
-            <span
-              aria-disabled
+            // Nút (không phải span) để Tab tới được và trình đọc màn hình đọc "không khả dụng";
+            // aria-disabled thay vì disabled để vẫn nhận focus và hiện tooltip.
+            <button
+              type="button"
+              aria-disabled="true"
               title="Tính năng đang được phát triển"
-              className="cursor-not-allowed text-sm text-zinc-500"
+              onClick={(e) => e.preventDefault()}
+              className="cursor-not-allowed rounded-md text-sm text-zinc-500 outline-none focus-visible:ring-4 focus-visible:ring-accent-500/25"
             >
               Quên mật khẩu?
-            </span>
+            </button>
           }
         >
           <PasswordInput key={passwordKey} appearance="glass" name="password" autoComplete="current-password" />
