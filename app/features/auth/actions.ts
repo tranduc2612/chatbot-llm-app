@@ -1,5 +1,5 @@
 import { redirect } from "react-router";
-import { AUTH_ROUTES } from "./constants";
+import { redirectTarget } from "./guards";
 import { AuthFieldError, authService } from "./services/auth-service";
 import { useSessionStore } from "./stores/session-store";
 import type { AuthActionData, LoginValues, RegisterValues } from "./types";
@@ -36,7 +36,7 @@ export async function handleLogin(request: Request) {
   } catch (err) {
     return { ...toActionError<LoginValues>(err, LOGIN_FIELDS), values: safeValues } satisfies AuthActionData<LoginValues>;
   }
-  return redirect(AUTH_ROUTES.afterAuth);
+  return redirect(redirectTarget(request));
 }
 
 export async function handleRegister(request: Request) {
@@ -54,5 +54,5 @@ export async function handleRegister(request: Request) {
       values: safeValues,
     } satisfies AuthActionData<RegisterValues>;
   }
-  return redirect(AUTH_ROUTES.afterAuth);
+  return redirect(redirectTarget(request));
 }

@@ -5,6 +5,15 @@ export { AuthTabs } from "./components/auth-tabs";
 export { LoginForm } from "./components/login-form";
 export { RegisterForm } from "./components/register-form";
 export { AUTH_ENDPOINTS, AUTH_ROUTES } from "./constants";
+export {
+  hasStoredSession,
+  loginUrl,
+  redirectTarget,
+  REDIRECT_PARAM,
+  requireAuth,
+  requireGuest,
+  safeRedirect,
+} from "./guards";
 export { useSession } from "./hooks/use-session";
 export { useSessionStore } from "./stores/session-store";
 export { authService, AuthFieldError, type AuthService } from "./services/auth-service";

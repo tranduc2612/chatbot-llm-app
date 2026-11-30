@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { NavLink } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import { cn } from "~/lib/cn";
 import { springs } from "~/lib/motion";
 import { AUTH_ROUTES } from "../constants";
@@ -11,12 +11,14 @@ const TABS = [
 
 /** Chuyển giữa đăng nhập và đăng ký; nền tab đang chọn trượt theo bằng layoutId. */
 export function AuthTabs() {
+  // Giữ `?redirectTo=` khi chuyển giữa đăng nhập và đăng ký
+  const { search } = useLocation();
   return (
     <nav aria-label="Chọn hình thức" className="glass-soft grid grid-cols-2 rounded-xl p-1">
       {TABS.map((tab) => (
         <NavLink
           key={tab.to}
-          to={tab.to}
+          to={{ pathname: tab.to, search }}
           replace
           className={({ isActive }) =>
             cn(
