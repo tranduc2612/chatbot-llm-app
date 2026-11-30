@@ -26,3 +26,6 @@ export const CONVERSATION_ENDPOINTS = {
 export const CONVERSATIONS_PAGE_SIZE = 50;
 /** Số tin nhắn mỗi lần tải (backend cho tối đa 200). */
 export const MESSAGES_PAGE_SIZE = 50;
+
+/** Model trả lời xong nhưng không có nội dung (vd. model suy luận dùng hết token cho phần "nghĩ"). */
+export const EMPTY_ANSWER_MESSAGE = "Model không trả về nội dung. Hãy thử lại hoặc chọn model khác.";

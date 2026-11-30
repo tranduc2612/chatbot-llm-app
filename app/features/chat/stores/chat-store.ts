@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { abortable, isAbortError } from "~/lib/sleep";
-import { DEFAULT_MODEL_ID } from "../constants";
+import { DEFAULT_MODEL_ID, EMPTY_ANSWER_MESSAGE } from "../constants";
 import { chatService, type SavedTurn } from "../services/chat-service";
 import { conversationService } from "../services/conversation-service";
 import type { Conversation, LoadStatus, Message } from "../types";
@@ -106,6 +106,8 @@ export const useChatStore = create<ChatState>()((set, get) => {
     */
     let buffer = "";
     let frame: number | null = null;
+    /** Toàn bộ nội dung đã nhận, để biết câu trả lời có rỗng không. */
+    let received = "";
 
     /** Lấy hết phần đang gom và hủy khung hình đã hẹn. */
     const takeBuffer = () => {
@@ -154,10 +156,12 @@ export const useChatStore = create<ChatState>()((set, get) => {
         },
       });
       for await (const token of stream) {
+        received += token;
         buffer += token;
         frame ??= requestAnimationFrame(flush);
       }
-      finish({ status: "done" });
+      // Server trả lời "thành công" mà không có chữ nào → báo lỗi thay vì để bong bóng trống
+      finish(received.trim() ? { status: "done" } : { status: "error", error: EMPTY_ANSWER_MESSAGE });
     } catch (err) {
       if (isAbortError(err)) finish({ status: "stopped" });
       else finish({ status: "error", error: errorMessage(err) });

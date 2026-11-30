@@ -1,6 +1,6 @@
 import { MutationObserver } from "@tanstack/react-query";
 import { getQueryClient } from "~/lib/query-client";
-import { CONVERSATIONS_PAGE_SIZE, DEFAULT_MODEL_ID, MESSAGES_PAGE_SIZE } from "../constants";
+import { CONVERSATIONS_PAGE_SIZE, DEFAULT_MODEL_ID, EMPTY_ANSWER_MESSAGE, MESSAGES_PAGE_SIZE } from "../constants";
 import type { Conversation, Message, MessageStatus } from "../types";
 import { parseServerDate } from "../utils/conversation";
 import {
@@ -31,7 +31,10 @@ export function fromServerMessages(items: MessageInfo[]): Message[] {
     if (m.role === "user") {
       return [{ id: String(m.id), role: "user", content: m.content, status: "done", createdAt }];
     }
-    const status = STATUS_FROM_SERVER[m.status] ?? "done";
+    const saved = STATUS_FROM_SERVER[m.status] ?? "done";
+    // Lượt "completed" nhưng rỗng (đã lưu trước khi backend chặn trường hợp này) → hiện như lỗi
+    const empty = saved === "done" && !m.content.trim();
+    const status: MessageStatus = empty ? "error" : saved;
     return [
       {
         id: String(m.id),
@@ -39,7 +42,7 @@ export function fromServerMessages(items: MessageInfo[]): Message[] {
         content: m.content,
         status,
         createdAt,
-        ...(status === "error" && { error: SAVED_ERROR_MESSAGE }),
+        ...(status === "error" && { error: empty ? EMPTY_ANSWER_MESSAGE : SAVED_ERROR_MESSAGE }),
       },
     ];
   });
