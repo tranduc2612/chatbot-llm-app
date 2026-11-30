@@ -5,7 +5,7 @@ import { Button } from "~/components/ui";
 import { useClickOutside } from "~/hooks/use-click-outside";
 import { cn } from "~/lib/cn";
 import { springs } from "~/lib/motion";
-import { MODELS, findModel } from "../../constants";
+import { useModels } from "../../hooks/use-models";
 
 interface ModelPickerProps {
   value: string;
@@ -19,12 +19,14 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
   const close = useCallback(() => setOpen(false), []);
   useClickOutside(rootRef, close, open);
 
-  const current = findModel(value);
+  const { options, current, isPending, isError, refetch } = useModels(value);
+  const selectedId = current?.id;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const focusOption = (index: number) => {
-    const n = MODELS.length;
+    const n = options.length;
+    if (n === 0) return;
     optionRefs.current[((index % n) + n) % n]?.focus();
   };
 
@@ -36,12 +38,12 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
 
   // Mở menu → focus vào model đang chọn để dùng phím mũi tên ngay.
   useEffect(() => {
-    if (open) focusOption(Math.max(0, MODELS.findIndex((m) => m.id === value)));
+    if (open) focusOption(Math.max(0, options.findIndex((m) => m.id === selectedId)));
     // Chỉ chạy khi vừa mở (không theo value): đổi model trong lúc mở không cần kéo focus.
   }, [open]);
 
   const onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    if (!open && options.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       setOpen(true);
     }
@@ -53,7 +55,7 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
       ArrowDown: () => focusOption(index + 1),
       ArrowUp: () => focusOption(index - 1),
       Home: () => focusOption(0),
-      End: () => focusOption(MODELS.length - 1),
+      End: () => focusOption(options.length - 1),
       Escape: closeAndRefocus,
     };
     if (e.key === "Tab") return close(); // để focus đi tiếp tự nhiên
@@ -70,19 +72,22 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
         ref={triggerRef}
         variant="glass"
         size="sm"
-        onClick={() => setOpen((v) => !v)}
+        // Lỗi tải danh sách: nhấn để thử lại (backend vẫn trả lời bằng model mặc định)
+        onClick={() => (isError && !current ? void refetch() : setOpen((v) => !v))}
         onKeyDown={onTriggerKeyDown}
+        disabled={isPending}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="pr-2"
+        title={isError && !current ? "Không tải được danh sách model. Nhấn để thử lại." : current?.id}
+        className="max-w-[min(18rem,calc(100vw-7rem))] pr-2"
       >
-        <Sparkle size={14} weight="fill" className="text-accent-600 dark:text-accent-400" />
-        {current.name}
+        <Sparkle size={14} weight="fill" className="shrink-0 text-accent-600 dark:text-accent-400" />
+        <span className="truncate">{current?.name ?? (isPending ? "Đang tải model…" : "Model mặc định")}</span>
         <CaretDown size={14} className={cn("text-zinc-500 transition", open && "rotate-180")} />
       </Button>
 
       <AnimatePresence>
-        {open && (
+        {open && options.length > 0 && (
           <motion.ul
             role="listbox"
             aria-label="Chọn model"
@@ -93,8 +98,8 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
             transition={springs.snappy}
             className="glass absolute left-0 z-20 mt-2 w-[min(18rem,calc(100vw-1.5rem))] origin-top-left rounded-2xl p-1.5"
           >
-            {MODELS.map((m, i) => {
-              const selected = m.id === value;
+            {options.map((m, i) => {
+              const selected = m.id === selectedId;
               return (
                 // role="none": bỏ vai trò listitem để option là con trực tiếp (về ngữ nghĩa) của listbox
                 <li key={m.id} role="none">
@@ -115,11 +120,20 @@ export function ModelPicker({ value, onChange }: ModelPickerProps) {
                       selected ? "bg-white/70 dark:bg-white/10" : "hover:bg-white/50 dark:hover:bg-white/5",
                     )}
                   >
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">{m.name}</p>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400">{m.description}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2 text-sm font-medium">
+                        <span className="truncate">{m.name}</span>
+                        {m.isDefault && (
+                          <span className="shrink-0 rounded-full bg-accent-500/10 px-1.5 py-px text-[11px] font-medium text-accent-700 dark:text-accent-300">
+                            Mặc định
+                          </span>
+                        )}
+                      </p>
+                      <p className="truncate text-xs text-zinc-600 dark:text-zinc-400" title={m.id}>
+                        {m.description || m.id}
+                      </p>
                     </div>
-                    {selected && <Check size={16} weight="bold" className="mt-0.5 text-accent-600 dark:text-accent-400" />}
+                    {selected && <Check size={16} weight="bold" className="mt-0.5 shrink-0 text-accent-600 dark:text-accent-400" />}
                   </button>
                 </li>
               );

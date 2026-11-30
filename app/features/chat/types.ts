@@ -24,9 +24,14 @@ export interface Conversation {
 }
 
 export interface ModelOption {
+  /** Id gửi lên backend, vd. `@cf/qwen/qwen3.8-27b`. */
   id: string;
+  /** Tên ngắn để hiển thị, vd. `qwen3.8-27b`. */
   name: string;
+  /** Nhà cung cấp, vd. `Qwen`. */
   description: string;
+  /** Model backend dùng khi request không chọn model. */
+  isDefault: boolean;
 }
 
 export interface PromptSuggestion {

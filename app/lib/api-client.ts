@@ -28,9 +28,15 @@ export class ApiError extends Error {
   }
 }
 
-/** FastAPI trả `{ detail: string }` hoặc `{ detail: [{ msg, ... }] }` (lỗi validate 422). */
+/**
+ * FastAPI trả `{ detail: string }`, `{ detail: [{ msg, ... }] }` (lỗi validate 422)
+ * hoặc `{ detail: { message, ... } }` (vd. 400 model không hợp lệ của /rag/ask).
+ */
 function messageFromDetail(detail: unknown): string | null {
   if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && "message" in detail && typeof detail.message === "string") {
+    return detail.message;
+  }
   if (Array.isArray(detail)) {
     const msgs = detail.map((d) => (d && typeof d === "object" && "msg" in d ? String(d.msg) : null));
     return msgs.filter(Boolean).join("; ") || null;
