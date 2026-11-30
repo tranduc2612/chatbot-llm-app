@@ -1,5 +1,6 @@
 import { Form } from "react-router";
 import { FormField, Input, PasswordInput } from "~/components/ui";
+import { useResetKey } from "../hooks/use-reset-key";
 import type { AuthActionData, LoginValues } from "../types";
 import { AuthHeading } from "./auth-heading";
 import { FormAlert } from "./form-alert";
@@ -7,6 +8,8 @@ import { SubmitButton } from "./submit-button";
 
 export function LoginForm({ actionData }: { actionData?: AuthActionData<LoginValues> }) {
   const errors = actionData?.fieldErrors;
+  // Mỗi lần action trả kết quả (lỗi) → mount lại ô mật khẩu để xóa giá trị đã nhập.
+  const passwordKey = useResetKey(actionData);
 
   return (
     <>
@@ -41,7 +44,7 @@ export function LoginForm({ actionData }: { actionData?: AuthActionData<LoginVal
             </span>
           }
         >
-          <PasswordInput appearance="glass" name="password" autoComplete="current-password" />
+          <PasswordInput key={passwordKey} appearance="glass" name="password" autoComplete="current-password" />
         </FormField>
 
         <SubmitButton pendingLabel="Đang đăng nhập...">Đăng nhập</SubmitButton>
