@@ -17,4 +17,7 @@ export default [
     route("login", "routes/login.tsx"), //       /login
     route("register", "routes/register.tsx"), // /register
   ]),
+
+  // Chrome DevTools tự gọi URL này khi mở DevTools; trả 404 rỗng để server không in lỗi "No route matches"
+  route(".well-known/appspecific/com.chrome.devtools.json", "routes/chrome-devtools.ts"),
 ] satisfies RouteConfig;
