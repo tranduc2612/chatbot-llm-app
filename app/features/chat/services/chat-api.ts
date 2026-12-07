@@ -11,6 +11,8 @@ export interface AskRequest {
   model?: string;
   /** Hội thoại để hỏi tiếp (server tự lấy lịch sử làm ngữ cảnh). Bỏ trống → tạo hội thoại mới. */
   conversation_id?: string;
+  /** true → server trả SSE (`text/event-stream`) thay vì JSON `AskResponse`. Mặc định false. */
+  stream?: boolean;
 }
 
 export interface SourceChunk {

@@ -1,7 +1,10 @@
 /** Đường dẫn endpoint, nối sau `getApiBaseUrl()` (`.../api/v1`). Backend: `api/route/rag.py`, router prefix `/rag`. */
 export const CHAT_ENDPOINTS = {
   /**
-   * POST { question, model?, conversation_id? } → AskResponse.
+   * POST { question, model?, conversation_id?, stream? }.
+   * `stream: false` (mặc định) → JSON AskResponse. `stream: true` → `text/event-stream`:
+   * start → sources → delta… → done | error (lỗi 400/404/422 vẫn là JSON trước khi stream;
+   * client ngắt kết nối → server lưu phần đã sinh với status stopped).
    * Không có `conversation_id` → server tạo hội thoại mới. `model` bỏ trống → model của hội thoại → mặc định.
    */
   ask: "/rag/ask",

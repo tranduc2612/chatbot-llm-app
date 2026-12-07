@@ -137,7 +137,21 @@ async function send(path: string, options: ApiRequestOptions): Promise<Response>
   }
 }
 
-export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+/** Đọc lỗi từ response không `ok` (body JSON `{ detail }` của FastAPI). */
+async function toApiError(res: Response, auth: boolean): Promise<ApiError> {
+  const data: unknown = await res.json().catch(() => null);
+  const detail = data && typeof data === "object" && "detail" in data ? data.detail : undefined;
+  // Request không cần đăng nhập (login...) ưu tiên `detail` của server để caller tự diễn giải
+  const generic = auth ? STATUS_MESSAGES[res.status] : undefined;
+  const message = generic ?? messageFromDetail(detail) ?? `Lỗi máy chủ (${res.status}).`;
+  return new ApiError(message, res.status, detail);
+}
+
+/**
+ * Gửi request (tự refresh token khi 401) và trả về `Response` khi `ok`, chưa đọc body.
+ * Dùng cho response dạng stream (SSE); còn lại dùng `apiRequest`. Lỗi HTTP → `ApiError`.
+ */
+export async function apiFetch(path: string, options: ApiRequestOptions = {}): Promise<Response> {
   const auth = options.auth ?? true;
   let res = await send(path, options);
 
@@ -152,15 +166,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
   }
 
+  if (!res.ok) throw await toApiError(res, auth);
+  return res;
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const res = await apiFetch(path, options);
   const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
-
-  if (!res.ok) {
-    const detail = data && typeof data === "object" && "detail" in data ? data.detail : undefined;
-    // Request không cần đăng nhập (login...) ưu tiên `detail` của server để caller tự diễn giải
-    const generic = auth ? STATUS_MESSAGES[res.status] : undefined;
-    const message = generic ?? messageFromDetail(detail) ?? `Lỗi máy chủ (${res.status}).`;
-    throw new ApiError(message, res.status, detail);
-  }
-
   return data as T;
 }

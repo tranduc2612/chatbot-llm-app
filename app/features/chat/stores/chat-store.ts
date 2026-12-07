@@ -24,7 +24,7 @@ interface ChatState {
   notice: string | null;
 
   send: (text: string) => void;
-  /** Dừng câu trả lời của hội thoại đang mở. */
+  /** Dừng câu trả lời của hội thoại đang mở (ngắt stream; server lưu phần đã sinh với status stopped). */
   stop: () => void;
   regenerate: () => void;
   newChat: () => void;
@@ -48,8 +48,9 @@ interface ChatState {
   Không phải state hiển thị nên để ngoài store:
   - controllers: AbortController của câu trả lời đang chờ, theo id hội thoại (đổi hội thoại không dừng câu trả lời,
     nó vẫn về đúng hội thoại của nó).
-  - creating: hội thoại mới mà server đang tạo (request đầu tiên chưa xong, kể cả khi đã bấm dừng).
-    Câu hỏi tiếp theo phải chờ để biết `serverId`, nếu không server sẽ tạo thêm một hội thoại khác.
+  - creating: hội thoại mới mà server đang tạo (lượt đầu chưa được lưu, kể cả khi đã bấm dừng: server lưu phần
+    đã sinh sau khi ngắt kết nối). Câu hỏi tiếp theo phải chờ để biết `serverId`, nếu không server sẽ tạo thêm
+    một hội thoại khác.
   - epoch: tăng mỗi lần đổi user; kết quả async của user cũ bị bỏ qua.
 */
 const controllers = new Map<string, AbortController>();
@@ -102,7 +103,7 @@ export const useChatStore = create<ChatState>()((set, get) => {
 
     /*
       Gom token: token mới vào `buffer`, mỗi khung hình (requestAnimationFrame) mới set() một lần.
-      Giảm số lần render và parse markdown khi token về dồn dập (khi backend hỗ trợ stream).
+      Giảm số lần render và parse markdown khi token stream về dồn dập.
     */
     let buffer = "";
     let frame: number | null = null;
